@@ -1,0 +1,165 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>SpeedoArdi RGB Pro</title>
+    <style>
+        body { background: #050505; color: white; font-family: 'Segoe UI', sans-serif; text-align: center; margin: 0; overflow: hidden; display: flex; justify-content: center; align-items: center; height: 100vh; }
+        
+        .container { position: relative; }
+
+        /* Speedometer Jarum (Analog) */
+        .gauge { width: 320px; height: 320px; border: 12px solid #222; border-radius: 50%; position: relative; background: radial-gradient(circle, #101010 0%, #000 80%); box-shadow: 0 0 40px rgba(0, 0, 0, 0.8); }
+        
+        /* Marking 0-120 */
+        .marks { position: absolute; width: 100%; height: 100%; top: 0; left: 0; transform: rotate(-120deg); }
+        .marks div { position: absolute; width: 2px; height: 15px; background: #555; left: calc(50% - 1px); top: 10px; transform-origin: center 150px; }
+        .marks .big { height: 25px; width: 3px; background: #888; }
+
+        /* Jarum & Center */
+        .needle { width: 4px; height: 130px; position: absolute; bottom: 50%; left: calc(50% - 2px); transform-origin: bottom; transition: transform 0.4s cubic-bezier(0.1, 0.7, 0.9, 0.7); border-radius: 2px 2px 0 0; }
+        .center-dot { width: 18px; height: 18px; border-radius: 50%; position: absolute; top: calc(50% - 9px); left: calc(50% - 9px); box-shadow: 0 0 10px rgba(0,0,0,0.5); }
+
+        /* Teks Speed Gede (Digital) */
+        .digital-speed { position: absolute; top: calc(50% + 40px); left: 0; width: 100%; text-align: center; }
+        #speed { font-size: 85px; font-weight: bold; margin-bottom: -15px; letter-spacing: -2px; }
+        .unit { font-size: 22px; color: #777; font-weight: 300; }
+
+        /* Info Panel di Bawah */
+        .info { position: absolute; bottom: 30px; width: 100%; text-align: center; font-size: 15px; display: flex; flex-direction: column; align-items: center; }
+        .top-speed { background: #111; padding: 10px 20px; border-radius: 20px; font-weight: bold; margin-bottom: 10px; box-shadow: 0 3px 10px rgba(0,0,0,0.3); }
+        #address { color: #aaa; width: 90%; max-width: 400px; line-height: 1.4; text-transform: uppercase; }
+
+        /* --- WARNA TEMA (RGB) --- */
+        /* Hijau (Normal) */
+        .theme-normal #speed { color: #39ff14; text-shadow: 0 0 30px rgba(57, 255, 20, 0.8); }
+        .theme-normal .needle { background: #39ff14; box-shadow: 0 0 10px rgba(57, 255, 20, 0.5); }
+        .theme-normal .center-dot { background: #39ff14; }
+        .theme-normal .big { background: #39ff14; }
+
+        /* Kuning (Ngebut) */
+        .theme-fast #speed { color: #ffd700; text-shadow: 0 0 30px rgba(255, 215, 0, 0.8); }
+        .theme-fast .needle { background: #ffd700; box-shadow: 0 0 10px rgba(255, 215, 0, 0.5); }
+        .theme-fast .center-dot { background: #ffd700; }
+        .theme-fast .big { background: #ffd700; }
+
+        /* Merah (Gila) */
+        .theme-hyper #speed { color: #ff3d00; text-shadow: 0 0 30px rgba(255, 61, 0, 0.8); }
+        .theme-hyper .needle { background: #ff3d00; box-shadow: 0 0 10px rgba(255, 61, 0, 0.5); }
+        .theme-hyper .center-dot { background: #ff3d00; }
+        .theme-hyper .big { background: #ff3d00; }
+
+        /* Top Speed Warna Emas Abadi */
+        #top { color: #ffd700; }
+
+    </style>
+</head>
+<body class="theme-normal" id="main-body">
+
+<div class="container">
+    <div class="gauge">
+        <div class="marks" id="marks"></div>
+        <div class="needle" id="needle"></div>
+        <div class="center-dot"></div>
+    </div>
+
+    <div class="digital-speed">
+        <div id="speed">0.0</div>
+        <div class="unit">KM/H</div>
+    </div>
+</div>
+
+<div class="info">
+    <div class="top-speed">TOP SPEED: <span id="top">0.0</span> KM/H</div>
+    <div id="address">MENCARI SATELIT...</div>
+</div>
+
+<script>
+    // Setup Marking 0-120
+    const marksEl = document.getElementById('marks');
+    for (let i = 0; i <= 12; i++) {
+        let mark = document.createElement('div');
+        if (i % 2 === 0) mark.className = 'big';
+        mark.style.transform = `rotate(${i * 20}deg)`;
+        marksEl.appendChild(mark);
+    }
+
+    // Variabel & Element
+    let topSpeed = 0;
+    const bodyEl = document.getElementById('main-body');
+    const speedEl = document.getElementById('speed');
+    const needleEl = document.getElementById('needle');
+    const topEl = document.getElementById('top');
+    const addrEl = document.getElementById('address');
+
+    // Fungsi Logika Pas Gerak
+    function updateSpeed(position) {
+        let s = position.coords.speed || 0; // m/s
+        let kmh = (s * 3.6).toFixed(1);
+        if(kmh < 0) kmh = 0;
+
+        // --- UPDATE TAMPILAN ---
+        speedEl.innerText = kmh;
+        let rotation = (kmh * 2) - 120; // Logika rotasi (max 240 deg total)
+        needleEl.style.transform = `rotate(${Math.min(rotation, 120)}deg)`;
+
+        // --- LOGIKA GANTI WARNA DINAMIS ---
+        let currentKmh = parseFloat(kmh);
+        
+        // Hapus tema lama
+        bodyEl.classList.remove('theme-normal', 'theme-fast', 'theme-hyper');
+
+        if (currentKmh <= 40) {
+            bodyEl.classList.add('theme-normal'); // 🟢 Ijo Neon
+        } else if (currentKmh > 40 && currentKmh <= 80) {
+            bodyEl.classList.add('theme-fast'); // 🟡 Kuning Emas
+        } else {
+            bodyEl.classList.add('theme-hyper'); // 🔴 Merah Gila
+        }
+
+        // --- UPDATE TOP SPEED REKOR ---
+        if (currentKmh > topSpeed) {
+            topSpeed = currentKmh;
+            topEl.innerText = topSpeed.toFixed(1);
+        }
+
+        // --- REVERSE GEOCODING (ALAMAT LENGKAP) ---
+        // Pake caching sederhana biar kaga nyepam API Nominatim
+        if (typeof lastAddrRequest === 'undefined') window.lastAddrRequest = 0;
+        let now = new Date().getTime();
+        
+        if (now - lastAddrRequest > 15000) { // Minta alamat tiap 15 detik
+            window.lastAddrRequest = now;
+            fetch(`https://nominatim.openstreetmap.org/reverse?format=json&lat=${position.coords.latitude}&lon=${position.coords.longitude}`)
+                .then(res => res.json())
+                .then(data => {
+                    let a = data.address;
+                    if(a) {
+                        let desa = a.village || a.suburb || a.town || "Area";
+                        let kec = a.district || a.municipality || "";
+                        let kab = a.city || a.regency || "Kabupaten";
+                        addrEl.innerText = `${desa}, ${kec}, ${kab}`.toUpperCase();
+                    }
+                })
+                .catch(() => { /* Abaikan error API */ });
+        }
+    }
+
+    // --- AKTIFIN GPS ---
+    if (navigator.geolocation) {
+        navigator.geolocation.watchPosition(updateSpeed, (error) => {
+            console.error("GPS Error: " + error.message);
+            addrEl.innerText = "SENSOR GPS MACET, LER!";
+        }, {
+            enableHighAccuracy: true,
+            maximumAge: 1000, // Update tiap 1 detik
+            timeout: 10000 // Waktu tunggu satelit
+        });
+    } else {
+        alert("GPS Gak Support, Ler!");
+    }
+</script>
+
+</body>
+</html>
